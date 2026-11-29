@@ -13,3 +13,74 @@
 #immersiveTranslate-translation-button {
 	margin-bottom: -20px;
 }
+
+#immersiveTranslate-translation-button-wrapper.llm-translate-wrapper {
+	background-color: var(--background-secondary);
+	border-color: var(--background-modifier-border);
+	box-shadow: var(--shadow-s);
+}
+
+#immersiveTranslate-translation-button.llm-translate-mount {
+	margin-bottom: 0;
+	line-height: 1;
+}
+
+.llm-translate-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.llm-translate-button:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.llm-translate-button svg {
+	width: 18px;
+	height: 18px;
+}
+
+.llm-translate-button.is-loading svg {
+	animation: llm-translate-spin 1s linear infinite;
+}
+
+@keyframes llm-translate-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.markdown-reading-view .llm-translate-translation {
+	margin-top: 0.2em;
+	margin-bottom: 0.6em;
+	padding-left: 0.75em;
+	border-left: 2px solid var(--interactive-accent);
+	color: var(--text-muted);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.markdown-reading-view td > .llm-translate-translation,
+.markdown-reading-view th > .llm-translate-translation {
+	margin-top: 0.15em;
+	margin-bottom: 0.15em;
+	padding-left: 0.4em;
+}
+
+.markdown-reading-view
+	:is(h1, h2, h3, h4, h5, h6)
+	+ .llm-translate-translation {
+	margin-top: -0.2em;
+	font-weight: normal;
+}
