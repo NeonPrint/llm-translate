@@ -8,7 +8,6 @@ Obsidian Immersive Translate is a Obsidian (https://obsidian.md) plugin for fore
 
 - **Break Change**: Version `0.0.2` is only support `Immersive Translate Lite`, [Issue 10](https://github.com/imfenghuang/obsidian-immersive-translate/issues/10), [Issue 6](https://github.com/imfenghuang/obsidian-immersive-translate/issues/6)
 
-
 ## Installation
 
 ### Method 1:
@@ -29,10 +28,22 @@ Obsidian Immersive Translate is a Obsidian (https://obsidian.md) plugin for fore
 
 - This plugin works in `reading mode`.
 
+## LLM Translation
+
+The plugin can translate notes with any OpenAI-compatible chat completions API instead of the Immersive Translate SDK.
+
+1. Open Settings > Immersive Translate > Translation Engine and choose `LLM (OpenAI-compatible)`.
+2. Fill in `API URL`, `API Key` (optional for local servers), `Model`, and `Target Language`.
+    - `API URL` accepts a base URL such as `https://api.openai.com/v1` or a full `/chat/completions` endpoint.
+3. Relaunch Obsidian when prompted.
+4. Open a note in reading mode and click the floating button. Click it again to restore the original text.
+
+Switching engines is an explicit choice; the plugin does not fall back to Immersive Translate when the LLM request fails.
+
 ## Settings
 
-- Current version, you can set the `selectors` and `excludeSelectors` options∏
-- Any setting changes will take effect after relaunch
+- You can set the translation engine, the `selectors` and `excludeSelectors` options, and the LLM API URL / key / model / target language
+- Engine and selector changes take effect after relaunch; LLM API settings apply immediately
 - The `selectors` default is `[".markdown-reading-view *"]`
 - The `excludeSelectors` default is `[".markdown-reading-view .cm-inline-code"]`
 
