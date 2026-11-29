@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-immersive-translate",
+	"name": "obsidian-llm-translate",
 	"version": "0.0.2",
-	"description": "A free-to-use translatation service for foreign language markdown file.",
+	"description": "Translate markdown notes with Immersive Translate or an OpenAI-compatible LLM.",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
@@ -10,9 +10,18 @@
 		"prepare": "husky",
 		"prettier": "prettier . --write"
 	},
-	"keywords": [],
-	"author": "",
+	"keywords": [
+		"obsidian",
+		"translate",
+		"llm",
+		"openai"
+	],
+	"author": "NeonPrint",
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/NeonPrint/llm-translate.git"
+	},
 	"devDependencies": {
 		"@types/node": "^16.11.6",
 		"@typescript-eslint/eslint-plugin": "5.29.0",

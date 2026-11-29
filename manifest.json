@@ -1,9 +1,9 @@
 {
-	"id": "immersive-translate",
-	"name": "Immersive Translate",
+	"id": "llm-translate",
+	"name": "LLM Translate",
 	"version": "0.0.2",
 	"minAppVersion": "0.15.0",
-	"description": "A free-to-use translatation service for foreign language markdown file.",
-	"author": "imfenghuang",
+	"description": "Translate markdown notes with Immersive Translate or an OpenAI-compatible LLM.",
+	"author": "NeonPrint",
 	"isDesktopOnly": true
 }
