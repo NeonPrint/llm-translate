@@ -85,12 +85,22 @@ export type PageRuleKey = keyof PageRule;
 
 export type SDKType = 'Lite' | 'Full';
 
+export type TranslationEngine = 'immersive-translate' | 'llm';
+
+export type LlmSettings = {
+	llmApiUrl: string;
+	llmApiKey: string;
+	llmModel: string;
+	llmTargetLanguage: string;
+};
+
 export type Settings = {
 	[key in PageRuleKey]: PageRule[key];
 } & LiteSettings & {
 		sdkType: SDKType;
 		isShowDisclaimer: boolean;
-	};
+		translationEngine: TranslationEngine;
+	} & LlmSettings;
 
 export type ImtConfig = {
 	pageRule: {
