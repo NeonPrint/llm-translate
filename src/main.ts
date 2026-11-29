@@ -1,7 +1,14 @@
 import { Plugin } from 'obsidian';
 import { clearStorage, restoreTranslate } from './utils';
-import { Settings, ImtConfig } from './type';
-import { SettingTab, defaultPageRule, defaultLiteSettings } from './setting';
+import type { ImtConfig, PageRule, Settings } from './type';
+import {
+	SettingTab,
+	defaultPageRule,
+	defaultLiteSettings,
+	defaultTranslationSettings,
+	defaultLlmSettings,
+} from './setting';
+import { LlmTranslator } from './translator';
 
 declare global {
 	interface Window {
@@ -17,14 +24,28 @@ const SDK_URL =
 const SDK_LITE_URL =
 	'https://download.immersivetranslate.com/immersive-translate-sdk-lite-latest.js';
 
+const NON_PAGE_RULE_KEYS = new Set([
+	'disclaimerPoint',
+	'mountPoint',
+	'partnerId',
+	'isShowDisclaimer',
+	'sdkType',
+	'translationEngine',
+	'llmApiUrl',
+	'llmApiKey',
+	'llmModel',
+	'llmTargetLanguage',
+]);
+
 export default class ImtPlugin extends Plugin {
 	settings: Settings;
 	settingTab: SettingTab;
-	$el: HTMLElement;
+	$el: HTMLElement | null = null;
+	translator: LlmTranslator | null = null;
 
-	mouseDown: (e: MouseEvent) => void;
-	mouseMove: (e: MouseEvent) => void;
-	mouseUp: (e: MouseEvent) => void;
+	mouseDown: ((e: MouseEvent) => void) | null = null;
+	mouseMove: ((e: MouseEvent) => void) | null = null;
+	mouseUp: ((e: MouseEvent) => void) | null = null;
 
 	async onload() {
 		// load settings
@@ -34,172 +55,75 @@ export default class ImtPlugin extends Plugin {
 		this.settingTab = new SettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 
-		if (!window.immersiveTranslateConfig) {
-			const {
-				disclaimerPoint,
-				mountPoint,
-				partnerId,
-				isShowDisclaimer,
-				sdkType,
-				...rest
-			} = this.settings;
-
-			window.immersiveTranslateConfig = {
-				partnerId,
-				disclaimerPoint,
-				mountPoint,
-				pageRule: JSON.parse(JSON.stringify(rest)),
-			};
-
-			const isLite = sdkType === 'Lite';
-			const sdkUrl = isLite ? SDK_LITE_URL : SDK_URL;
-
-			const script = document.createElement('script');
-			script.classList.add('imt-script');
-			script.async = true;
-			script.src = sdkUrl;
-			script.onload = () => {
-				setTimeout(() => {
-					if (isLite) {
-						if (
-							!document.querySelector(
-								'#immersiveTranslate-translation-button-wrapper'
-							)
-						) {
-							const div = document.createElement('div');
-							div.id = 'immersiveTranslate-translation-button';
-
-							const wrapper = document.createElement('div');
-							wrapper.id =
-								'immersiveTranslate-translation-button-wrapper';
-							wrapper.append(div);
-
-							const disclaimerDiv = document.createElement('div');
-							disclaimerDiv.id =
-								'immersiveTranslate-disclaimer-wrapper';
-							disclaimerDiv.style.display = isShowDisclaimer
-								? 'block'
-								: 'none';
-							wrapper.append(disclaimerDiv);
-
-							document.body.append(wrapper);
-							this.$el = wrapper;
-
-							let offsetX = 0,
-								offsetY = 0,
-								isDragging = false,
-								offsetWidth = 0,
-								offsetHeight = 0;
-
-							const mouseDownHandler = (e: MouseEvent) => {
-								isDragging = true;
-								const rect = wrapper.getBoundingClientRect();
-								offsetX = e.clientX - rect.left;
-								offsetY = e.clientY - rect.top;
-								offsetWidth = rect.width;
-								offsetHeight = rect.height;
-								document.addEventListener(
-									'mousemove',
-									mouseMoveHandler
-								);
-								document.addEventListener(
-									'mouseup',
-									mouseUpHandler
-								);
-							};
-
-							const mouseMoveHandler = (e: MouseEvent) => {
-								if (!isDragging) return;
-								wrapper.style.left = `${e.clientX - offsetX < 0 ? 0 : e.clientX - offsetX > window.innerWidth - offsetWidth ? window.innerWidth - offsetWidth : e.clientX - offsetX}px`;
-								wrapper.style.top = `${e.clientY - offsetY < 0 ? 0 : e.clientY - offsetY > window.innerHeight - offsetHeight ? window.innerHeight - offsetHeight : e.clientY - offsetY}px`;
-								wrapper.style.right = 'unset';
-								wrapper.style.bottom = 'unset';
-								wrapper.style.position = 'fixed';
-							};
-
-							const mouseUpHandler = () => {
-								isDragging = false;
-								document.removeEventListener(
-									'mousemove',
-									mouseMoveHandler
-								);
-								document.removeEventListener(
-									'mouseup',
-									mouseUpHandler
-								);
-							};
-
-							wrapper.addEventListener(
-								'mousedown',
-								mouseDownHandler
-							);
-
-							// save event handlers
-							this.mouseDown = mouseDownHandler;
-							this.mouseMove = mouseMoveHandler;
-							this.mouseUp = mouseUpHandler;
-						}
-						return;
-					}
-
-					const shadowRoot = document.querySelector(
-						'#immersive-translate-popup'
-					)?.shadowRoot;
-					// hide closeBtn
-					if (shadowRoot) {
-						const closeBtn = shadowRoot.querySelector(
-							'.imt-fb-container>div'
-						) as HTMLElement;
-						if (closeBtn) {
-							closeBtn.style.display = 'none';
-						}
-					}
-				}, 1000);
-			};
-
-			document.body.append(script);
+		if (this.settings.translationEngine === 'llm') {
+			this.setupLlmMode();
+			return;
 		}
+
+		this.setupImmersiveTranslate();
 	}
 
 	async onunload() {
-		const imtPopup = document.querySelector('#immersive-translate-popup');
-		const html = document.querySelector('html');
-		const state = html?.getAttribute?.('imt-state');
-		state === 'dual' && restoreTranslate();
+		this.translator?.dispose();
+		this.translator = null;
 
-		const imtScript = document.querySelector('.imt-script');
-		const styleList = [
-			...document.querySelectorAll('[data-id*="immersive-translate"]'),
-		];
-		const removeList: Element[] = [];
-		[imtPopup, imtScript, styleList]
-			.filter((v) => !!v)
-			.forEach((v) =>
-				Array.isArray(v)
-					? v.forEach((s) => s && removeList.push(s))
-					: v && removeList.push(v)
+		const isLlm = this.settings?.translationEngine === 'llm';
+
+		if (!isLlm) {
+			const imtPopup = document.querySelector(
+				'#immersive-translate-popup'
 			);
-		removeList.forEach((v) => v?.remove?.());
+			const html = document.querySelector('html');
+			const state = html?.getAttribute?.('imt-state');
+			state === 'dual' && restoreTranslate();
 
-		document
-			.querySelectorAll(`[data-immersive-translate-walked]`)
-			?.forEach((v) =>
-				v.removeAttribute('data-immersive-translate-walked')
-			);
+			const imtScript = document.querySelector('.imt-script');
+			const styleList = [
+				...document.querySelectorAll(
+					'[data-id*="immersive-translate"]'
+				),
+			];
+			const removeList: Element[] = [];
+			[imtPopup, imtScript, styleList]
+				.filter((v) => !!v)
+				.forEach((v) =>
+					Array.isArray(v)
+						? v.forEach((s) => s && removeList.push(s))
+						: v && removeList.push(v)
+				);
+			removeList.forEach((v) => v?.remove?.());
 
-		html?.removeAttribute('imt-state');
-		html?.removeAttribute('imt-trans-position');
+			document
+				.querySelectorAll(`[data-immersive-translate-walked]`)
+				?.forEach((v) =>
+					v.removeAttribute('data-immersive-translate-walked')
+				);
 
-		if (this.$el) {
-			this.$el.removeEventListener('mousedown', this.mouseDown);
-			document.removeEventListener('mousemove', this.mouseMove);
-			document.removeEventListener('mouseup', this.mouseUp);
-			this.$el.remove();
-
-			window?.destroyImmersiveTranslate?.();
+			html?.removeAttribute('imt-state');
+			html?.removeAttribute('imt-trans-position');
 		}
 
-		await clearStorage();
+		if (this.$el) {
+			if (this.mouseDown) {
+				this.$el.removeEventListener('mousedown', this.mouseDown);
+			}
+			if (this.mouseMove) {
+				document.removeEventListener('mousemove', this.mouseMove);
+			}
+			if (this.mouseUp) {
+				document.removeEventListener('mouseup', this.mouseUp);
+			}
+			this.$el.remove();
+			this.$el = null;
+
+			if (!isLlm) {
+				window?.destroyImmersiveTranslate?.();
+			}
+		}
+
+		if (!isLlm) {
+			await clearStorage();
+		}
 	}
 
 	async loadSettings() {
@@ -207,7 +131,197 @@ export default class ImtPlugin extends Plugin {
 			{},
 			JSON.parse(JSON.stringify(defaultPageRule.pageRule)),
 			JSON.parse(JSON.stringify(defaultLiteSettings)),
+			JSON.parse(JSON.stringify(defaultTranslationSettings)),
+			JSON.parse(JSON.stringify(defaultLlmSettings)),
 			await this.loadData()
 		);
+	}
+
+	async saveSettings() {
+		await this.saveData(this.settings);
+	}
+
+	private setupImmersiveTranslate() {
+		if (window.immersiveTranslateConfig) {
+			return;
+		}
+
+		const pageRule = JSON.parse(JSON.stringify(this.settings)) as Record<
+			string,
+			unknown
+		>;
+		NON_PAGE_RULE_KEYS.forEach((key) => delete pageRule[key]);
+
+		window.immersiveTranslateConfig = {
+			partnerId: this.settings.partnerId,
+			disclaimerPoint: this.settings.disclaimerPoint,
+			mountPoint: this.settings.mountPoint,
+			pageRule: pageRule as unknown as PageRule,
+		};
+
+		const isLite = this.settings.sdkType === 'Lite';
+		const sdkUrl = isLite ? SDK_LITE_URL : SDK_URL;
+
+		const script = document.createElement('script');
+		script.classList.add('imt-script');
+		script.async = true;
+		script.src = sdkUrl;
+		script.onload = () => {
+			setTimeout(() => {
+				if (isLite) {
+					this.createFloatingWrapper(this.settings.isShowDisclaimer);
+					return;
+				}
+
+				const shadowRoot = document.querySelector(
+					'#immersive-translate-popup'
+				)?.shadowRoot;
+				// hide closeBtn
+				if (shadowRoot) {
+					const closeBtn = shadowRoot.querySelector(
+						'.imt-fb-container>div'
+					) as HTMLElement;
+					if (closeBtn) {
+						closeBtn.style.display = 'none';
+					}
+				}
+			}, 1000);
+		};
+
+		document.body.append(script);
+	}
+
+	private setupLlmMode() {
+		const wrapper = this.createFloatingWrapper(false);
+		if (!wrapper) {
+			return;
+		}
+		wrapper.classList.add('llm-translate-wrapper');
+
+		const mount = wrapper.querySelector<HTMLElement>(
+			'#immersiveTranslate-translation-button'
+		);
+		if (!mount) {
+			return;
+		}
+		mount.classList.add('llm-translate-mount');
+
+		const button = document.createElement('button');
+		button.type = 'button';
+		mount.append(button);
+
+		this.translator = new LlmTranslator(this, button);
+
+		button.addEventListener('click', () => {
+			if (wrapper.dataset.dragged === '1') {
+				wrapper.dataset.dragged = '';
+				return;
+			}
+			void this.translator?.toggle();
+		});
+
+		this.registerEvent(
+			this.app.workspace.on('active-leaf-change', () => {
+				this.translator?.handleViewChange();
+			})
+		);
+	}
+
+	private createFloatingWrapper(showDisclaimer: boolean): HTMLElement | null {
+		let wrapper = document.querySelector<HTMLElement>(
+			'#immersiveTranslate-translation-button-wrapper'
+		);
+
+		if (!wrapper) {
+			wrapper = document.createElement('div');
+			wrapper.id = 'immersiveTranslate-translation-button-wrapper';
+
+			const mount = document.createElement('div');
+			mount.id = 'immersiveTranslate-translation-button';
+			wrapper.append(mount);
+
+			const disclaimer = document.createElement('div');
+			disclaimer.id = 'immersiveTranslate-disclaimer-wrapper';
+			wrapper.append(disclaimer);
+
+			document.body.append(wrapper);
+			this.enableDrag(wrapper);
+		}
+
+		const disclaimer = wrapper.querySelector<HTMLElement>(
+			'#immersiveTranslate-disclaimer-wrapper'
+		);
+		if (disclaimer) {
+			disclaimer.style.display = showDisclaimer ? 'block' : 'none';
+		}
+
+		if (!this.$el) {
+			this.$el = wrapper;
+		}
+
+		return wrapper;
+	}
+
+	private enableDrag(wrapper: HTMLElement) {
+		let offsetX = 0,
+			offsetY = 0,
+			isDragging = false,
+			offsetWidth = 0,
+			offsetHeight = 0,
+			startX = 0,
+			startY = 0;
+
+		const clamp = (value: number, max: number) =>
+			value < 0 ? 0 : value > max ? max : value;
+
+		const mouseDownHandler = (e: MouseEvent) => {
+			isDragging = true;
+			wrapper.dataset.dragged = '';
+			const rect = wrapper.getBoundingClientRect();
+			offsetX = e.clientX - rect.left;
+			offsetY = e.clientY - rect.top;
+			offsetWidth = rect.width;
+			offsetHeight = rect.height;
+			startX = e.clientX;
+			startY = e.clientY;
+			document.addEventListener('mousemove', mouseMoveHandler);
+			document.addEventListener('mouseup', mouseUpHandler);
+		};
+
+		const mouseMoveHandler = (e: MouseEvent) => {
+			if (!isDragging) return;
+
+			if (
+				Math.abs(e.clientX - startX) > 4 ||
+				Math.abs(e.clientY - startY) > 4
+			) {
+				wrapper.dataset.dragged = '1';
+			}
+
+			wrapper.style.left = `${clamp(
+				e.clientX - offsetX,
+				window.innerWidth - offsetWidth
+			)}px`;
+			wrapper.style.top = `${clamp(
+				e.clientY - offsetY,
+				window.innerHeight - offsetHeight
+			)}px`;
+			wrapper.style.right = 'unset';
+			wrapper.style.bottom = 'unset';
+			wrapper.style.position = 'fixed';
+		};
+
+		const mouseUpHandler = () => {
+			isDragging = false;
+			document.removeEventListener('mousemove', mouseMoveHandler);
+			document.removeEventListener('mouseup', mouseUpHandler);
+		};
+
+		wrapper.addEventListener('mousedown', mouseDownHandler);
+
+		// save event handlers
+		this.mouseDown = mouseDownHandler;
+		this.mouseMove = mouseMoveHandler;
+		this.mouseUp = mouseUpHandler;
 	}
 }
